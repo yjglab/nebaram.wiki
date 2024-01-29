@@ -28,7 +28,7 @@ Next-intl을 이용한 국제화 라우팅 구현은 초기 기획대로 성공�
 
 24.01.23 기준으로 Next.js는 현재 임의의 서버 컴포넌트 위치에서 라우트 파라미터(Locale 등)를 읽을 수 있는 API를 제공하지 않습니다. 이를 위해 Next-intl이 시도한 방법은 미들웨어를 사용하여 들어오는 요청에 헤더를 추가하여 파라미터를 저장하는 방식을 사용합니다. 하지만 헤더의 사용은 동적 렌더링으로 이어지므로, 서버 컴포넌트에서는 불가능합니다. 그래서 ```unstable_setRequestLocale```라는 메서드를 만들어 정적 렌더링으로 강제 변환한 후 레이아웃과 페이지에서 받은 파라미터에 접근할 수 있게 합니다. 
 
-###### 왜 이렇게까지 하는가?
+###### 왜 이런 작업을 해야하는가?
 
 서버 컴포넌트에서 번역 메서드의 사용은 언어별 메타데이터 제공과 리소스 프리로드를 위해 꼭 필요합니다. 또한 Next-intl측에서 말하길, 모든 컴포넌트에서 locale 파라미터에 접근하자고 locale을 전체 컴포넌트의 props로 내려주는 것은 굉장히 불편하다고 말합니다. <br />
 
@@ -47,11 +47,12 @@ export default function ServerPage({params: {locale}}) {
 }
 ```
 
-이러한 방식을 제거하고 새로운 i18next 환경에서 아래와 같은 방법으로 진행했습니다.
-###### 서버 컴포넌트: 리소스를 미리 로드하여 props로 전달해줍니다. locale 파라미터(lng로 이름을 변경했습니다)도 같이 내려주고 클라이언트 컴포넌트에서 번역 메서드를 사용할 수 있게 합니다.
+이러한 방식을 제거하고 새로운 i18next 환경에선 아래와 같은 방법으로 진행했습니다.
+###### [서버 컴포넌트 예시] 리소스를 미리 번역하여 props로 전달해줍니다. 하위 컴포넌트에서는 전달받은 리소스를 그대로 렌더링합니다.
+
 ```typescript
 const ProjectDetailPage: FC<Props> = async ({ params: { lng, projectId } }) => {
-  const { t } = await useTranslation(lng, "projects");
+  const { t } = await useTranslation(lng, "projects"); // only server-components hooks.
   const project: ProjectDevelopment = t(
     `ProjectSection.projectsDevelopment.${parseInt(projectId) - 1}`,
     {
@@ -67,21 +68,21 @@ const ProjectDetailPage: FC<Props> = async ({ params: { lng, projectId } }) => {
   );
 };
 
-const HeaderSection: FC<Props> = ({ lng }) => {
-  const { t } = useTranslation(lng, "projects");
+const HeaderSection: FC<Props> = ({ project, lng }) => {
+  const { t } = useTranslation(lng, "projects"); // 클라이언트측 번역이 필요할 경우
 
   return (
-    // ...
+    // ...project 데이터 렌더링
   );
 }
 ```
 
-###### 클라이언트 컴포넌트: 아래 코드의 경우 전달받은 lng 파라미터를 이용해 첫 마운트 시 모든 번역 리소스를 전역 상태로 단 1회만 저장하고 브라우저가 리프레시 되지 않는 동안은 절대로 다시 요청하지 않습니다.
+###### [클라이언트 컴포넌트 예시] 전달받은 lng 파라미터를 이용해 첫 마운트 시 모든 번역 리소스를 전역 상태로 단 1회만 저장하고 브라우저가 리프레시 되지 않는 동안은 절대로 다시 요청하지 않습니다.
 ```typescript
 const ProjectSection: FC<Props> = ({ lng }) => {
+  const { t } = useTranslation(lng, "projects"); // only client-components hooks.
   const projects = useAppSelector((state) => state.projects.projects);
   const dispatch = useAppDispatch();
-  const { t } = useTranslation(lng, "projects");
 
   useEffect(() => {
     if (!projects[0]) {
@@ -102,7 +103,7 @@ const ProjectSection: FC<Props> = ({ lng }) => {
   }, []);
 
   return (
-    <section className="mb-20 min-h-screen px-6 font-medium">
+    <section className="mb-20 min-h-screen ...">
       {projects?.map((project, index) => (
         <ProjectCard
           key={project.title?.[0]}
