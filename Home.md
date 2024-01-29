@@ -185,3 +185,43 @@ useEffect(() => {
 
 > 3. 사용하지 않는 루트 페이지와 루트 레이아웃을 제거하고 미들웨어를 통해 리디렉션.
 
+기존에 [locale]페이지로 수동 리디렉션하고 있었던 RootLayout과 RootPage는 제거되었습니다. 리디렉션은 미들웨어에서 수행합니다. 또한 사용자 브라우저의 쿠키, Accept-Language 헤더를 확인하고 기존 위치의 URL에서 언어 정보를 감지할 수 있는 경우 해당 언어로 리디렉션 하도록 구성했습니다.
+
+```typescript
+export function middleware(req: NextRequest) {
+  let lng: string | undefined | null;
+  // 쿠키에 언어 정보가 있다면 이 언어 정보를 사용
+  if (req.cookies.has(cookieName))
+    lng = acceptLanguage.get(req.cookies.get(cookieName)?.value);
+  if (!lng) {
+  // Accept-Language 헤더에 등록된 언어 정보 사용
+    lng = acceptLanguage.get(req.headers.get("Accept-Language"));
+  }
+  // 정보가 없는 경우 디폴트 언어 사용
+  if (!lng) {
+    lng = fallbackLng;
+  }
+  // 요청 URL이 지원되지 않는 언어인 경우 디폴트 언어로 리디렉션 (현재 ko, en)
+  if (
+    !languages.some((loc) => req.nextUrl.pathname.startsWith(`/${loc}`)) &&
+    !req.nextUrl.pathname.startsWith("/_next")
+  ) {
+    return NextResponse.redirect(
+      new URL(`/${lng}${req.nextUrl.pathname}`, req.url)
+    );
+  }
+  // referer 헤더를 통한 언어 감지가 되는 경우 (이전 위치의 경로 locale 확인)
+  if (req.headers.has("referer")) {
+    const refererUrl = new URL(req.headers.get("referer") || "");
+    const lngInReferer = languages.find((l) =>
+      refererUrl.pathname.startsWith(`/${l}`)
+    );
+    const response = NextResponse.next();
+    if (lngInReferer) {
+      response.cookies.set(cookieName, lngInReferer);
+    }
+    return response;
+  }
+  return NextResponse.next();
+}
+```
