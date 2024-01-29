@@ -115,6 +115,73 @@ const ProjectSection: FC<Props> = ({ lng }) => {
 
 ##### 다른 방법은 없을까?
 
-이 방법 외에도 서버 상태를 저장해주는 라이브러리(...Tanstack Query, SWR)를 사용해 서버 컴포넌트에서 번역 리소스를 미리 캐싱해두고 하위 서버 컴포넌트에서 접근하는 방법도 가능할 것으로 보입니다. Props를 내려주는 것이 그다지 좋은 방식은 아니지만 Depth가 문제되지 않는 선에서 효율적으로 구성하는 방식은 괜찮다고 생각합니다.
+이 방법 외에도 서버 상태를 저장해주는 라이브러리(...Tanstack Query, SWR)를 사용해 서버 컴포넌트에서 번역 리소스를 미리 캐싱해두고 하위 서버 컴포넌트에서 접근하는 방법도 가능할 것으로 보입니다. 
 
+---
+
+> 2. i18next의 어레이로 반환해주는 속성을 사용하고 기존에 비효율적으로 구성되었던 코드와 메시지 파일을 전부 제거/구조 변환하여 코드 가독성을 올리자.
+
+next-intl에서는 JSON데이터를 오브젝트나 어레이로 반환해주는 기능이 없습니다. 그래서 일일이 각 key의 문자열 데이터를 불러와 컴포넌트 자체에서 객체 또는 어레이를 구성해줘야하는 번거로움이 있었어요. i18next에서는 오브젝트/어레이 반환 속성이 존재하여 기존 코드 가독성이 크게 증가할 수 있었습니다. 또한 전역 상태로 관리하여 컴포넌트가 마운트될 때마다 번역 메서드를 사용해 로드하던 방식을 단 1회 호출로 변경했습니다. 아래는 Nebaram의 Projects 페이지에서 모든 프로젝트 데이터를 불러와 저장하는 코드입니다.
+
+###### next-intl에서 배열로 구성된 JSON 번역 리소스를 로드했던 방식
+```typescript
+const t = useTranslations("projects");
+const projects: Projects = {
+  development: Array.from(
+    {
+      length: parseInt(t(`ProjectSection.projectsDevelopmentCount`)),
+    },
+    (_, i) => i
+  ).map((id) => ({
+    id: id,
+    content: {
+      category: "development",
+      projectCategory: t(
+        `ProjectSection.projectsDevelopment.${id}.projectCategory`
+      ),
+      date: t(`ProjectSection.projectsDevelopment.${id}.date`),
+      src: t(`ProjectSection.projectsDevelopment.${id}.thumbnailSrc`),
+      title1: t(`ProjectSection.projectsDevelopment.${id}.title1`),
+      title2: t(`ProjectSection.projectsDevelopment.${id}.title2`),
+      description1: t(`ProjectSection.projectsDevelopment.${id}.description1`),
+      description2: t(`ProjectSection.projectsDevelopment.${id}.description2`),
+    },
+  })),
+  design: Array.from( // ...
+  ).map((id) => ({ // ...
+  })),
+  ongoing: Array.from( // ...
+  ).map((id) => ({ // ...
+    },
+  })),
+};
+```
+
+###### i18next에서 배열로 구성된 JSON 번역 리소스를 로드하는 방식
+```typescript
+const projects = useAppSelector((state) => state.projects.projects);
+const dispatch = useAppDispatch();
+const { t } = useTranslation(lng, "projects");
+
+useEffect(() => {
+  if (!projects[0]) { // projects 데이터들이 존재하는 한 절대 호출하지 않습니다
+    dispatch(
+      SET_PROJECTS_DATA({
+        development: t("ProjectSection.projectsDevelopment", {
+          returnObjects: true,
+        }),
+        design: t("ProjectSection.projectsDesign", { // ...
+        }),
+        ongoing: t("ProjectSection.projectsOngoing", { // ...
+        }),
+      })
+    );
+  }
+}, []);
+
+```
+
+---
+
+> 3. 사용하지 않는 루트 페이지와 루트 레이아웃을 제거하고 미들웨어를 통해 리디렉션.
 
